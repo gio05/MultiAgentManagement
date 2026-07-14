@@ -1,0 +1,237 @@
+# ============================================================
+# Cron Pipeline Definition
+# ============================================================
+# This file defines a pre-built pipeline that runs on a schedule.
+# Each run executes every step in order, passing outputs from one
+# step as inputs to the next. The pipeline runner handles:
+#   - Schedule enforcement (cron or interval)
+#   - Pause/resume (paused projects are never executed)
+#   - Step-level retries
+#   - State persistence between runs
+#   - HTTP calls for steps of type "api"
+#
+# ---- Top-level fields ----
+#
+# name         string  Human-readable pipeline name
+# description  string  What this pipeline does
+# mode         string  Must be "cron" (distinguishes from orchestrated mode)
+# schedule     object  When/how often to run (see below)
+# paused       bool    If true the scheduler will never start a run
+# steps        list    Ordered list of steps (see below)
+#
+# ---- schedule ----
+#   type:     "cron"     | "interval"
+#   cron:     "0 9 * * *"          # standard 5-field cron expression (type=cron only)
+#   interval: "24h" | "30m" | ...  # human-readable interval  (type=interval only)
+#   timezone: "UTC"                # IANA timezone string (default: UTC)
+#   max_runs:  0                   # 0 = unlimited; N = stop after N completed runs
+#
+# ---- step fields ----
+#   id          string   Unique step identifier (snake_case, no spaces)
+#   name        string   Human-readable display name
+#   type        string   "agent" | "api" | "video"
+#   description string   What this step does (given to the agent as task context)
+#   agent       string   Agent name (type=agent only, e.g. "content-writer")
+#   composition string   Remotion composition ID (type=video only, e.g. "PipelineSummary")
+#   render_opts object   Remotion render options (type=video only, see below)
+#   method      string   HTTP method (type=api only, e.g. "POST")
+#   url         string   HTTP endpoint (type=api only, supports {{env.VAR}} substitution)
+#   headers     map      HTTP headers (type=api only, supports {{env.VAR}} substitution)
+#   body_template string Multi-line template for JSON body (type=api, supports {{output.*}})
+#   inputs      list     Artifacts or refs consumed by this step
+#   outputs     list     Artifacts produced by this step
+#   depends_on  list     IDs of steps that must complete before this one
+#   timeout_ms  number   Per-step timeout in ms (default: 600000 = 10 min)
+#   retries     number   Max retry attempts on failure (default: 1)
+#   on_failure  string   "stop" | "continue" | "retry" (default: "retry")
+#
+# ---- Video step type (type: "video") ----
+#   A "video" step renders a Remotion composition to an MP4 file.
+#   The server handles the render by spawning `npx remotion render`.
+#   If the composition accepts props (via defaultProps / Zod schema),
+#   the agent step that precedes the video step should write a JSON
+#   props file that the render step can pick up.
+#
+#   Required fields for type=video:
+#     composition  string   Remotion composition ID registered in remotion/Root.tsx
+#     outputs      list     Must include at least one artifact for the output MP4
+#
+#   Optional fields for type=video:
+#     render_opts  object   Render overrides:
+#       disable_audio   bool    Skip audio compositor (default: false)
+#       frame_start     number  Start frame (default: 0)
+#       frame_end       number  End frame (default: composition duration)
+#       quality         number  JPEG quality for frames (0-100, default: 80)
+#       scale           number  Render scale factor (default: 1)
+#       codec           string  Output codec: "h264" | "h265" | "vp8" | "vp9" | "prores" (default: "h264")
+#       fps             number  Override composition FPS
+#
+#   Example video step:
+#     - id: step_render_video
+#       name: "Render Summary Video"
+#       type: video
+#       composition: PipelineSummary
+#       render_opts:
+#         disable_audio: true
+#         codec: h264
+#       outputs:
+#         - artifact: deliverables/videos/summary.mp4
+#           format: video/mp4
+#           validation: file_exists
+#       depends_on: [step_prepare_data]
+#       timeout_ms: 300000
+#       retries: 1
+#
+# ---- Step context & isolation ----
+#   Each step runs in a fresh agent session. To provide downstream steps
+#   with context about what previous steps produced:
+#   - The runner automatically captures a summary from each completed step
+#   - Downstream steps receive a "Previous Steps in This Run" section
+#     in their prompt with these summaries
+#   - All non-system artifacts in runtime/cron/ are cleaned at the start
+#     of each new run to prevent stale data from polluting results
+#   - Prior run artifacts are archived to runtime/cron/runs/<run_index>/
+#
+# ---- Artifact refs ----
+#   Artifacts are files relative to the project root, e.g.:
+#     "runtime/cron/ideas.json"
+#     "deliverables/blog/post-{{run.index}}.md"
+#   Template variables:
+#     {{run.id}}       Current run UUID
+#     {{run.index}}    Run counter (1, 2, 3, ...)
+#     {{run.date}}     ISO date of run start (YYYY-MM-DD)
+#     {{run.time}}     ISO timestamp of run start
+#     {{output.STEP_ID.artifact}}          File path of a previous step's output artifact
+#     {{secrets.VAR_NAME}}                 Project secret from runtime/.project_env (JSON key-value)
+#     {{steps.STEP_ID.outputs.FIELD}}      Read a JSON field from a prior step's output artifact
+#     {{env.VAR}}                          Process environment variable
+#
+#   Secrets vs env: Use {{secrets.*}} for API keys/tokens stored in runtime/.project_env.
+#   Use {{env.*}} only for system environment variables (PATH, HOME, etc.).
+#   The {{steps.*}} syntax reads the actual JSON content of a prior step's artifact file.
+#
+# ============================================================
+
+name: "My Cron Pipeline"
+description: "A scheduled pipeline — customize this description for your project."
+mode: cron
+
+schedule:
+  type: interval       # or "cron"
+  interval: 24h        # run every 24 hours
+  # cron: "0 9 * * *" # alternative: run at 09:00 UTC every day
+  timezone: UTC
+  max_runs: 0          # 0 = unlimited
+
+paused: true           # starts paused — set to false when ready
+
+steps:
+  # ── Example step 1: Agent task ────────────────────────────
+  - id: step_1_research
+    name: "Research & Generate"
+    type: agent
+    agent: general
+    description: |
+      Replace this with your first task description.
+      The agent will receive this text as its task prompt.
+      Be specific about what to produce and where to save output.
+    inputs: []
+    outputs:
+      - artifact: runtime/cron/step1_output.json
+        format: json
+        validation: file_exists
+    timeout_ms: 300000
+    retries: 2
+    on_failure: retry
+
+  # ── Example step 2: Agent task (depends on step 1) ────────
+  - id: step_2_create
+    name: "Create Content"
+    type: agent
+    agent: general
+    description: |
+      Replace this with your second task description.
+      This step depends on step 1 — it can read step 1's output.
+    inputs:
+      - artifact: runtime/cron/step1_output.json
+        from_step: step_1_research
+    outputs:
+      - artifact: deliverables/output/
+        format: markdown
+        validation: directory_min_files:1
+    depends_on: [step_1_research]
+    timeout_ms: 600000
+    retries: 1
+    on_failure: retry
+
+  # ── Example step 3: API call (depends on step 2) ─────────
+  # Uncomment and customize if you need an HTTP API step:
+  #
+  # - id: step_3_publish
+  #   name: "Publish via API"
+  #   type: api
+  #   method: POST
+  #   url: "{{env.API_URL}}/endpoint"
+  #   headers:
+  #     Authorization: "Bearer {{secrets.API_KEY}}"
+  #     Content-Type: "application/json"
+  #   body_template: |
+  #     {
+  #       "run_id": "{{run.id}}",
+  #       "run_index": {{run.index}},
+  #       "title": "{{steps.step_2_create.outputs.title}}",
+  #       "source": "deliverables/output/"
+  #     }
+  #   inputs:
+  #     - artifact: deliverables/output/
+  #       from_step: step_2_create
+  #   outputs: []
+  #   depends_on: [step_2_create]
+  #   timeout_ms: 30000
+  #   retries: 3
+  #   on_failure: stop
+
+  # ── Example step 4: Agent task for video creation (Remotion) ──
+  # This step uses the video-creator agent to prepare a Remotion
+  # composition with data from a prior step, then a type=video
+  # step renders it. The agent writes the composition + props;
+  # the video step does the actual render.
+  #
+  # - id: step_4_prepare_video
+  #   name: "Prepare Video Data"
+  #   type: agent
+  #   agent: video-creator
+  #   description: |
+  #     Read the data from {{output.step_2_create.artifact}} and create
+  #     a Remotion composition that visualizes it. Write a props JSON
+  #     file to runtime/cron/video_props.json with keys matching the
+  #     PipelineSummary composition schema: title, items (array of
+  #     {label, value}), accentColor. Also register the composition
+  #     in remotion/Root.tsx if it's new.
+  #   inputs:
+  #     - artifact: deliverables/output/
+  #       from_step: step_2_create
+  #   outputs:
+  #     - artifact: runtime/cron/video_props.json
+  #       format: json
+  #       validation: file_exists
+  #   depends_on: [step_2_create]
+  #   timeout_ms: 600000
+  #   retries: 1
+  #   on_failure: retry
+  #
+  # - id: step_5_render_video
+  #   name: "Render Summary Video"
+  #   type: video
+  #   composition: PipelineSummary
+  #   render_opts:
+  #     disable_audio: true
+  #     codec: h264
+  #   outputs:
+  #     - artifact: deliverables/videos/summary-{{run.date}}.mp4
+  #       format: video/mp4
+  #       validation: file_exists
+  #   depends_on: [step_4_prepare_video]
+  #   timeout_ms: 300000
+  #   retries: 2
+  #   on_failure: retry

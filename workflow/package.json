@@ -1,0 +1,21 @@
+{
+  "name": "agent-teams-workflow",
+  "version": "5.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AGENT-TEAMS pipeline runner dependencies",
+  "scripts": {
+    "run": "node run-pipeline.mjs",
+    "status": "node run-pipeline.mjs --status",
+    "dry-run": "node run-pipeline.mjs --dry-run",
+    "cron": "node cron-pipeline.mjs",
+    "cron:once": "node cron-pipeline.mjs --run-once",
+    "cron:status": "node cron-pipeline.mjs --status",
+    "cron:pause": "node cron-pipeline.mjs --pause",
+    "cron:resume": "node cron-pipeline.mjs --resume",
+    "init": "node init-project.mjs"
+  },
+  "dependencies": {
+    "js-yaml": "^4.1.0"
+  }
+}

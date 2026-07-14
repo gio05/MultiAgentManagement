@@ -1,0 +1,5 @@
+{
+  "_schema": "AGENT-TEAMS Run History v1.0",
+  "_description": "Summary of all pipeline runs for cross-run learning.",
+  "runs": []
+}

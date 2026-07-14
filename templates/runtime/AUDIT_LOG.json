@@ -1,0 +1,5 @@
+{
+  "_schema": "AGENT-TEAMS Audit Log v1.0",
+  "_description": "Append-only security audit log. Every permission request and tool invocation is logged here.",
+  "entries": []
+}

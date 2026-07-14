@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+*/node_modules/
+
+# Build output
+dist/
+build/
+out/*.png
+out/*.mp4
+out/*.jpg
+!out/.gitkeep
+dashboard/dist/
+
+# Environment / secrets
+.env
+.env.local
+.env.*.local
+runtime/.project_env
+*.pem
+*.key
+credentials.json
+
+# Runtime state produced by pipeline runs (keep templates clean)
+runtime/.project_title
+runtime/.provider_selection
+runtime/PROJECT_MODE.json
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# Remotion render cache
+.remotion/
+
+# Misc
+*.tsbuildinfo
+coverage/

@@ -1,0 +1,5 @@
+{
+  "_schema": "AGENT-TEAMS Blocker Protocol v1.0",
+  "_description": "Structured blocker tracking. Written by run-pipeline.mjs, read by agents and dashboard.",
+  "blockers": []
+}

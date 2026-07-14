@@ -1,0 +1,12 @@
+{
+  "run_id": null,
+  "run_index": 0,
+  "pipeline": null,
+  "started_at": null,
+  "status": "idle",
+  "current_step": null,
+  "steps": [],
+  "total_cost": 0,
+  "error": null,
+  "completed_at": null
+}
